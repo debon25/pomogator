@@ -1,0 +1,10 @@
+{
+  "telegram_bot_token": "",
+  "telegram_owner_id": 0,
+  "mailbox_repo": "owner/private-repository",
+  "mailbox_release": "inbox",
+  "mailbox_token": "",
+  "mailbox_key": "",
+  "vault": "C:/path/to/Obsidian Vault",
+  "task_paths": []
+}
