@@ -100,7 +100,9 @@ class PomogatorTest(unittest.TestCase):
             "- [[Идеи подробно#Новая идея|Подробнее]]\n", encoding="utf-8")
         (self.vault / "На потом.md").write_text("- [[Идеи подробно#Позже]]\n", encoding="utf-8")
         (self.vault / "Идеи подробно.md").write_text(
-            "## Новая идея\n- **Статус:** Новые идеи\n## Позже\n", encoding="utf-8")
+            "## Новая идея\n- **Статус:** Новые идеи\n- **Суть:** Описать сценарий. Служебные детали.\n"
+            "## Позже\n- **Суть идеи:** Разобрать ссылки.\n"
+            "## Подидея без ссылки\n- **Что осталось:** Проверить таймер.\n", encoding="utf-8")
         (self.vault / "Задачи.md").write_text(
             "- [ ] Старая просрочка 📅 2026-12-03\n- [x] Закрытая 📅 2026-12-01\n"
             "```markdown\n- [ ] Образец из кода\n```\n", encoding="utf-8")
@@ -109,14 +111,27 @@ class PomogatorTest(unittest.TestCase):
         self.new_bridge().sync(self.friday)
         self.telegram.send.assert_called_once()
         body, buttons = self.telegram.send.call_args.args
-        for expected in ("07.12–11.12", "Старая просрочка", "Новая идея", "с прошлой недели"):
+        for expected in ("07.12–11.12", "Старая просрочка", "Новая идея", "с прошлой недели",
+                         "Позже", "Разобрать ссылки.", "Подидея без ссылки", "Проверить таймер.", "Описать сценарий."):
             self.assertIn(expected, body)
-        for excluded in ("Позже", "Закрытая", "Образец из кода"):
+        for excluded in ("Закрытая", "Образец из кода", "Служебные детали", "Идеи подробно.md"):
             self.assertNotIn(excluded, body)
         self.bot.handle(self.callback(buttons["inline_keyboard"][0][0]["callback_data"]))
         self.bot.handle(self.message(REVIEW, message_id=6))
         self.bridge.sync(self.friday)
         self.assertNotIn("Старая просрочка", self.telegram.send.call_args.args[0])
+
+    def test_manual_review_shows_all_ideas_without_weekly_cap(self):
+        (self.vault / "Задачи.md").touch()
+        (self.vault / "Идеи подробно.md").write_text("\n".join(
+            f"## Идея {number:02}\n- **Суть:** Содержание {number:02}." for number in range(23)
+        ), encoding="utf-8")
+        self.bot.handle(self.message(REVIEW, message_id=5))
+        self.bridge.sync(self.friday)
+        pages = [call.args[0] for call in self.telegram.send.call_args_list]
+        self.assertEqual(len(pages), 3)
+        self.assertIn("23. Идея 22", pages[-1])
+        self.assertTrue(all(call.args[1] is None for call in self.telegram.send.call_args_list))
 
     def test_sunday_uses_local_switch_and_does_not_repeat(self):
         (self.vault / "Задачи.md").write_text("- [ ] Дело 📅 2026-12-10\n", encoding="utf-8")

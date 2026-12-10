@@ -43,6 +43,7 @@ class Task:
     created: date | None = None
     next_step: str = ""
     idea: bool = False
+    gist: str = ""
 
     @property
     def key(self):
@@ -137,29 +138,35 @@ class Vault:
         for line in markdown_lines(self.read(details_path)):
             heading = HEADING.match(line)
             field = FIELD.match(line)
-            if heading:
+            if heading and line.startswith("## "):
                 section = details.setdefault(heading[1], {})
             elif field and section is not None:
                 section[field[1].casefold()] = field[2]
 
-        seen = set()
-        for index in ("На проверку.md", "Новые идеи.md"):
+        indexed = {}
+        for index in ("На проверку.md", "Новые идеи.md", "На потом.md", "Спорные.md"):
             for line in markdown_lines(self.read(index)):
-                if not line.lstrip().startswith(("- ", "* ")) or re.match(r"^\s*[-*]\s+\[[xX]\]", line):
+                if not line.lstrip().startswith(("- ", "* ")):
                     continue
                 link = DETAIL_LINK.search(line)
-                if not link or link[1] in seen:
-                    continue
-                title = link[1]
-                seen.add(title)
-                fields = details.get(title, {})
-                if re.fullmatch(r"(?:закрыт[оа]?|готово|сделано|отменено|архив)\s*[.!]?",
-                                fields.get("статус", ""), re.I):
-                    continue
-                yield Task(title, details_path if title in details else index, title,
-                           as_date(fields.get("срок", fields.get("дедлайн", ""))),
-                           as_date(fields.get("дата", "")),
-                           fields.get("следующий шаг", fields.get("первый шаг", "")), True)
+                if link and not re.match(r"^\s*[-*]\s+\[[xX]\]", line):
+                    gist = line[:link.start()].strip(" *-·")
+                    indexed.setdefault(link[1], (index, gist))
+
+        for title in dict.fromkeys((*indexed, *details)):
+            fields = details.get(title, {})
+            if not fields and title not in indexed:
+                continue
+            if re.fullmatch(r"(?:закрыт[оа]?|готово|сделано|отменено|архив)\s*[.!]?",
+                            fields.get("статус", ""), re.I):
+                continue
+            index, index_gist = indexed.get(title, (details_path, ""))
+            gist = (fields.get("суть") or fields.get("суть идеи") or fields.get("что осталось")
+                    or fields.get("польза") or index_gist)
+            yield Task(title, details_path if title in details else index, title,
+                       as_date(fields.get("срок", fields.get("дедлайн", ""))),
+                       as_date(fields.get("дата", "")),
+                       fields.get("следующий шаг", fields.get("первый шаг", "")), True, gist)
 
     def tasks(self, paths):
         yield from self.ideas()
