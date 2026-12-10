@@ -1,6 +1,7 @@
 import ctypes
 import json
 import os
+import re
 import subprocess
 from base64 import b64decode, b64encode
 from ctypes import wintypes
@@ -9,7 +10,7 @@ from tempfile import NamedTemporaryFile
 
 from cryptography.fernet import Fernet
 
-from .transport import ReleaseMailbox, Telegram
+from .transport import ReleaseMailbox, ServiceError, Telegram
 from .vault import Vault
 
 SECRET_FIELDS = ("telegram_bot_token", "mailbox_token", "mailbox_key")
@@ -45,18 +46,30 @@ def load_config(path):
     return config
 
 
-def configure(path, vault, owner, mailbox_repo, task_paths):
+def store_config(path, vault, owner, mailbox_repo, task_paths, bot_token, mailbox_token):
     vault = Vault(vault)
     config = load_config(path) if path.exists() else {}
     if not config.get("mailbox_key") and config.get("mailbox_repo"):
         raise ValueError("Для существующей очереди нужен её прежний ключ шифрования.")
-    bot_token = getpass("Новый токен Telegram (ввод скрыт): ").strip() or config.get("telegram_bot_token")
-    mailbox_token = getpass("Токен приватного репозитория GitHub (ввод скрыт): ").strip() or config.get("mailbox_token")
+    bot_token = bot_token.strip() or config.get("telegram_bot_token")
+    mailbox_token = mailbox_token.strip() or config.get("mailbox_token")
     if not bot_token or not mailbox_token or owner < 1:
         raise ValueError("Нужны оба токена и числовой ID владельца Telegram.")
+    if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", bot_token):
+        raise ValueError("Telegram: вставь полную строку от BotFather. В ней есть цифры, двоеточие и ключ.")
     mailbox_key = config.get("mailbox_key") or Fernet.generate_key().decode()
-    Telegram(bot_token, owner).call("getMe")
-    ReleaseMailbox(mailbox_repo, "inbox", mailbox_token, mailbox_key).release()
+    try:
+        Telegram(bot_token, owner).call("getMe")
+    except ServiceError as error:
+        if error.status in (401, 404):
+            raise ValueError("Telegram отклонил токен. Проверь, что вставлен последний ключ от BotFather целиком.") from None
+        raise
+    try:
+        ReleaseMailbox(mailbox_repo, "inbox", mailbox_token, mailbox_key).release()
+    except ServiceError as error:
+        if error.status in (401, 403, 404):
+            raise ValueError(f"GitHub не дал доступ к очереди. Проверь ключ и право Contents: Read and write для {mailbox_repo}.") from None
+        raise
     values = {"vault": str(vault.root), "telegram_owner_id": owner, "mailbox_repo": mailbox_repo,
               "mailbox_release": "inbox", "task_paths": task_paths if task_paths is not None else config.get("task_paths", [])}
     secrets = dict(zip(SECRET_FIELDS, (bot_token, mailbox_token, mailbox_key)))
@@ -70,6 +83,12 @@ def configure(path, vault, owner, mailbox_repo, task_paths):
     finally:
         if os.path.exists(temp.name):
             os.unlink(temp.name)
+
+
+def configure(path, vault, owner, mailbox_repo, task_paths):
+    bot_token = getpass("Новый токен Telegram (ввод скрыт): ")
+    mailbox_token = getpass("Токен приватного репозитория GitHub (ввод скрыт): ")
+    store_config(path, vault, owner, mailbox_repo, task_paths, bot_token, mailbox_token)
     print("Настройки проверены и сохранены. Секреты защищены Windows DPAPI.")
 
 

@@ -20,10 +20,10 @@
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pomogator configure-windows --vault '<путь к хранилищу>' --owner <Telegram ID> --mailbox '<owner/private-repo>'
+.\.venv\Scripts\python.exe -m pomogator configure-windows --gui --vault '<путь к хранилищу>' --owner <Telegram ID> --mailbox '<owner/private-repo>'
 ```
 
-Токены вводятся скрыто и хранятся в `%LOCALAPPDATA%/Pomogator/settings.json` под защитой DPAPI текущего пользователя Windows. При повторной настройке существующий ключ шифрования сохраняется. Скопируй локальные секреты в Actions через `upload-secrets`, проверь синхронизацию и включи воркер.
+Токены вводятся скрыто. Кнопки «Показать» позволяют проверить ввод прямо в окне. Настройки хранятся в `%LOCALAPPDATA%/Pomogator/settings.json` под защитой DPAPI текущего пользователя Windows. При повторной настройке существующий ключ шифрования сохраняется. Скопируй локальные секреты в Actions через `upload-secrets`, проверь синхронизацию и включи воркер.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pomogator upload-secrets '<owner/code-repo>'

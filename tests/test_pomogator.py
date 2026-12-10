@@ -12,7 +12,7 @@ from pomogator.bot import Bot, REVIEW
 from pomogator.bridge import Bridge
 from pomogator.transport import ReleaseMailbox, ServiceError
 from pomogator.vault import INBOX_FOLDER, INBOX_INDEX, MINSK
-from pomogator.windows_config import dpapi
+from pomogator.windows_config import dpapi, store_config
 
 
 class MemoryMailbox:
@@ -142,6 +142,19 @@ class PomogatorTest(unittest.TestCase):
 
 
 class ReleaseTest(unittest.TestCase):
+    def test_setup_explains_telegram_404_without_returning_the_key(self):
+        token = "123:synthetic_token"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / ".obsidian").mkdir()
+            config = path / "settings.json"
+            with patch("pomogator.windows_config.Telegram") as telegram:
+                telegram.return_value.call.side_effect = ServiceError("Telegram", "getMe", 404)
+                with self.assertRaisesRegex(ValueError, "Telegram отклонил токен") as error:
+                    store_config(config, path, 42, "owner/private", [], token, "synthetic_gh")
+                self.assertNotIn(token, str(error.exception))
+            self.assertFalse(config.exists())
+
     @unittest.skipUnless(os.name == "nt", "DPAPI requires Windows")
     def test_windows_protects_local_credentials(self):
         plain = b"test-only secret"

@@ -44,6 +44,7 @@ def main(argv=None):
     configure_parser.add_argument("--owner", required=True, type=int)
     configure_parser.add_argument("--mailbox", required=True)
     configure_parser.add_argument("--task-path", action="append")
+    configure_parser.add_argument("--gui", action="store_true", help="Окно с проверяемым вводом ключей")
     secrets_parser = commands.add_parser("upload-secrets", help="Записать локальные секреты в GitHub Actions")
     secrets_parser.add_argument("--config", type=Path, default=state_dir / "settings.json")
     secrets_parser.add_argument("repository")
@@ -54,7 +55,12 @@ def main(argv=None):
             Vault(args.vault).ensure_inbox()
             return 0
         if args.command == "configure-windows":
-            configure(args.config, args.vault, args.owner, args.mailbox, args.task_path)
+            if args.gui:
+                from .windows_ui import configure_window
+
+                configure_window(args.config, args.vault, args.owner, args.mailbox, args.task_path)
+            else:
+                configure(args.config, args.vault, args.owner, args.mailbox, args.task_path)
             return 0
         if args.command == "upload-secrets":
             upload_secrets(args.config, args.repository)
